@@ -1,36 +1,97 @@
-import { IsNumber, IsOptional, IsString } from "class-validator";
+import { IsOptional, IsNumber, IsString } from 'class-validator';
 
-export class TrackDTO{
+export class TrackDTO {
+  @IsOptional()
+  @IsString()
+  updateTime?: string;
 
-    @IsString()
-    updateTime: string;
-    @IsNumber()
-    speed: number;
-    @IsNumber()
-    totalMileage: number;
-    @IsString() @IsOptional()
-    travelTime?: string;
-    @IsString() 
-    accStatus: string;
-    @IsString() @IsOptional()
-    address?: string;
-    @IsString() @IsOptional()
-    alarm?: string;
-    status: string;
-    @IsString()
-    loctype: string;
-    @IsNumber() 
-    longitude: number;
-    @IsNumber()
-    latitude: number;
-    @IsString()
-    direction: string;
-    @IsString() @IsOptional()
-    startTime?: string;
-    @IsString() @IsOptional()
-    endTime?: string;
+  @IsOptional()
+  @IsNumber()
+  speed?: number;
 
-    getUniqueKey(): string {
+  @IsOptional()
+  @IsNumber()
+  totalMileage?: number;
+
+  @IsOptional()
+  @IsString()
+  travelTime?: string;
+
+  @IsOptional()
+  @IsString()
+  accStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  alarm?: string;
+
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @IsOptional()
+  @IsString()
+  locType?: string;
+
+  @IsOptional()
+  @IsNumber()
+  longitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  latitude?: number;
+
+  @IsOptional()
+  @IsString()
+  direction?: string;
+
+  @IsOptional()
+  @IsString()
+  startTime?: string;
+
+  @IsOptional()
+  @IsString()
+  endTime?: string;
+
+  // Métodos para valores seguros
+  getSafeUpdateTime(): string {
+    return this.updateTime || new Date().toISOString();
+  }
+
+  getSafeSpeed(): number {
+    return this.speed || 0;
+  }
+
+  getSafeTotalMileage(): number {
+    return this.totalMileage || 0;
+  }
+
+  getSafeAccStatus(): string {
+    const acc = (this.accStatus || 'OFF').toUpperCase();
+    return acc === 'ON' || acc === '1' ? 'ON' : 'OFF';
+  }
+
+  getSafeLongitude(): number {
+    return this.longitude || 0;
+  }
+
+  getSafeLatitude(): number {
+    return this.latitude || 0;
+  }
+
+  getSafeDirection(): string {
+    return this.direction || 'Unknown';
+  }
+
+  getSafeLocType(): string {
+    return this.locType || 'unknown';
+  }
+
+  getUniqueKey(): string {
         return `${this.latitude}_${this.longitude}_${this.updateTime}`
     }
 }

@@ -99,7 +99,7 @@ async getTracks(deviceId: string, start: string, end: string): Promise<any>{
     });
 }
 
-async getTrackHistory(deviceId: string, start: string, end: string): Promise<TrackDTO[]>{
+async getTrackHistory_old(deviceId: string, start: string, end: string): Promise<TrackDTO[]>{
     const data = await this.request<any>('querytracks',{
         deviceid: deviceId,
         starttime: start,
@@ -127,6 +127,91 @@ async getTrackHistory(deviceId: string, start: string, end: string): Promise<Tra
     }) )
 }
 
+// src/itracksafe/itracksafe.service.ts
+async getTrackHistory(deviceId: string, begin: string, end: string): Promise<TrackDTO[]> {
+  const data = await this.request<any>('querytracks', {
+    deviceid: deviceId,
+    starttime: begin,
+    endtime: end,
+    timezone: 8,
+  });
 
+  const records = data.records ?? [];
+  
+  if (records.length === 0) {
+    this.Logger.debug(`Nenhum registro encontrado para device ${deviceId}`);
+    return [];
+  }
+
+  // Log do primeiro registro para debug
+  if (records.length > 0) {
+    this.Logger.debug(`Primeiro registro (${deviceId}): ${JSON.stringify(records[0])}`);
+  }
+
+  return records.map((r: any) => ({
+    // Usar updatetime como timestamp do registro
+    updateTime: new Date(r.updatetime).toISOString(),
+    
+    // Speed vem do campo 'speed'
+    speed: r.speed || 0,
+    
+    // Total mileage do campo 'totaldistance'
+    totalMileage: r.totaldistance || 0,
+    
+    // Travel time - não tem no registro, usar string vazia
+    travelTime: '',
+    
+    // AccStatus baseado no strstatusen ou status bit
+    accStatus: this.extractAccStatus(r),
+    
+    // Address - não vem na API, deixar vazio
+    address: '',
+    
+    // Alarm vem do campo 'stralarmen'
+    alarm: r.stralarmen || r.stralarm || '',
+    
+    // Status vem do campo 'strstatusen'
+    status: r.strstatusen || '',
+    
+    // LocType vem do campo 'gotsrc' (cell/gps)
+    locType: r.gotsrc || '',
+    
+    // Longitude vem do campo 'callon'
+    longitude: r.callon || 0,
+    
+    // Latitude vem do campo 'callat'
+    latitude: r.callat || 0,
+    
+    // Direction vem do campo 'course'
+    direction: this.getDirectionWithDegree(r.course || 0),
+    
+    // StartTime e EndTime - usar arrivedtime como referência
+    startTime: new Date(r.arrivedtime).toISOString(),
+    endTime: new Date(r.updatetime).toISOString(),
+  }));
+}
+
+private extractAccStatus(record: any): string {
+  // Primeiro tenta extrair do strstatusen
+  if (record.strstatusen) {
+    const statusStr = record.strstatusen.toUpperCase();
+    if (statusStr.includes('ACC ON')) return 'ON';
+    if (statusStr.includes('ACC OFF')) return 'OFF';
+  }
+  
+  // Se não, usa o bit de status (bit 2 = ACC ON)
+  // Status: 335544326 em binário, bit 2 indica ACC status
+  if (record.status !== undefined) {
+    const isAccOn = (record.status & 0x02) !== 0;
+    return isAccOn ? 'ON' : 'OFF';
+  }
+  
+  return 'OFF';
+}
+
+private getDirectionWithDegree(deg: number): string {
+  if (deg === undefined || deg === null || deg === 0) return 'Unknown (0°)';
+  return `${DirectionHelper.getDirection(deg)} (${deg}º)`;
+}
 
 }

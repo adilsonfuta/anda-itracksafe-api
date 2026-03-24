@@ -60,7 +60,7 @@ while (currentDate <= endDate) {
 }
 
 
-async processDeviceDayExtraction(deviceId: string, dayStart: Date, dayEnd: Date): Promise<void>{
+async processDeviceDayExtraction_old(deviceId: string, dayStart: Date, dayEnd: Date): Promise<void>{
 
     const dateStr = dayStart.toISOString().split('T')[0];
     const startStr = `${dateStr} 00:00:00`;
@@ -109,4 +109,85 @@ async processDeviceDayExtraction(deviceId: string, dayStart: Date, dayEnd: Date)
        this.logger.debug(`\n Processados ${tracks.length} para o ${deviceId} em ${dateStr}`);
     }
 }
+
+
+private async processDeviceDayExtraction(
+  deviceId: string,
+  dayStart: Date,
+  dayEnd: Date,
+): Promise<void> {
+  const dateStr = dayStart.toISOString().split('T')[0];
+  this.logger.debug(`Processando dispositivo ${deviceId} para data ${dateStr}`);
+
+  const startStr = `${dateStr} 00:00:00`;
+  const endStr = `${dateStr} 23:59:59`;
+
+  const filePath = this.exportService.getFilePath(deviceId, dayStart);
+  
+  try {
+    const tracks = await this.itracksafeservice.getTrackHistory(deviceId, startStr, endStr);
+
+    if (tracks.length === 0) {
+      this.logger.debug(`Nenhum dado para ${deviceId} em ${dateStr}`);
+      return;
+    }
+
+    this.logger.log(`Processando ${tracks.length} registros para ${deviceId} em ${dateStr}`);
+
+    // Deduplicação baseada em coordenadas + timestamp
+    const seen = new Set<string>();
+    const validTracks: TrackDTO[] = [];
+
+    for (const track of tracks) {
+      try {
+        // Criar chave única baseada nos dados reais
+        const key = `${track.latitude}_${track.longitude}_${track.updateTime}`;
+        
+        if (seen.has(key)) {
+          this.logger.debug(`Registro duplicado ignorado: ${key}`);
+          continue;
+        }
+        
+        seen.add(key);
+        
+        // Garantir valores padrão
+        const enrichedTrack = {
+          ...track,
+          accStatus: this.normalizeAccStatus(track.accStatus),
+          locType: track.locType || 'unknown',
+          travelTime: track.travelTime || '',
+        };
+        
+        validTracks.push(enrichedTrack as TrackDTO);
+
+        // Escrever em batches
+        if (validTracks.length >= this.BATCH_SIZE) {
+          await this.exportService.writeBatch(filePath, validTracks);
+          validTracks.length = 0;
+        }
+      } catch (error) {
+        this.logger.error(`Erro ao processar registro: ${error.message}`);
+      }
+    }
+
+    // Escrever registros restantes
+    if (validTracks.length > 0) {
+      await this.exportService.writeBatch(filePath, validTracks);
+    }
+
+    this.logger.log(`✅ Processados ${validTracks.length} registros válidos para ${deviceId} em ${dateStr}`);
+  } catch (error) {
+    this.logger.error(`Erro ao processar dia ${dateStr} para device ${deviceId}: ${error.message}`);
+    throw error;
+  }
+}
+
+private normalizeAccStatus(accStatus: string | undefined | null): string {
+  if (!accStatus) return 'OFF';
+  const normalized = accStatus.toUpperCase();
+  if (normalized.includes('ON')) return 'ON';
+  if (normalized.includes('OFF')) return 'OFF';
+  return 'OFF';
+}
+
 }
