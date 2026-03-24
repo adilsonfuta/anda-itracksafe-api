@@ -6,14 +6,23 @@ import { ExportModule } from './export/export.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { DatabaseModule } from './database/database.module';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { LoggerConfig } from './helper/logger.config';
 
 @Module({
-  imports: [ItracksafeModule, ExportModule, SchedulerModule, DatabaseModule,
+  imports: [
+    ItracksafeModule,
+    ExportModule,
+    SchedulerModule,
     ConfigModule.forRoot({
-    isGlobal:true,
-  })],
+      isGlobal: true,
+    }),
+    ScheduleModule.forRoot(),
+    LoggerConfig,
+    DatabaseModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
-  exports:[],
+  exports: [],
 })
-export class AppModule {}
+export class AppModule { }

@@ -38,9 +38,7 @@ async login(username: string, password: string): Promise<IApiResponse>{
         browser: 'Chrome/140.0.0.0',
     }
 
-    const response = 
-    await firstValueFrom(this.http.post<IApiResponse>(`${this.baseUrl}?=action=login`,body));
-
+    const response = await firstValueFrom(this.http.post<IApiResponse>(`${this.baseUrl}?action=login`,body));
     const data = response.data;
 
     if(data.status!==0){

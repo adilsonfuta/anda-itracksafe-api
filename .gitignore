@@ -3,6 +3,14 @@
 /node_modules
 /build
 
+/exports
+
+/src/devices/
+
+/src/logs
+
+/logs
+
 # Logs
 logs
 *.log

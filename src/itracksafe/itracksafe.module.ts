@@ -2,11 +2,12 @@ import { Module } from '@nestjs/common';
 import { ItracksafeService } from './itracksafe.service';
 import { HttpModule } from '@nestjs/axios';
 import { ItracksafeProcessor } from './itracksafe.processor';
+import { ExportModule } from 'src/export/export.module';
 
 @Module({
-  imports: [HttpModule],
-  providers: [ItracksafeService],
+  imports: [HttpModule, ExportModule],
+  providers: [ItracksafeService, ItracksafeProcessor],
   controllers: [],
-  exports: [ItracksafeService],
+  exports: [ItracksafeService, ItracksafeProcessor],
 })
 export class ItracksafeModule { }
