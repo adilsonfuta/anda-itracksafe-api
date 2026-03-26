@@ -48,7 +48,7 @@ while (currentDate <= endDate) {
     dayEnd.setHours(23,59,59,999);
 
     try {
-        await this.processDeviceDayExtraction(deviceId,startDate,endDate);
+        await this.processDeviceDayExtraction(deviceId,dayStart,dayEnd);
     } catch (error) {
         this.logger.error(`\n erro no dia ${dayStart.toISOString().split('T')[0]}
          para o dispositivo ${deviceId} : ${error.message}`);
@@ -137,6 +137,7 @@ private async processDeviceDayExtraction(
     // Deduplicação baseada em coordenadas + timestamp
     const seen = new Set<string>();
     const validTracks: TrackDTO[] = [];
+    let lastSavedTrack: TrackDTO | null = null;
 
     for (const track of tracks) {
       try {
@@ -157,8 +158,13 @@ private async processDeviceDayExtraction(
           locType: track.locType || 'unknown',
           travelTime: track.travelTime || '',
         };
-        
+
+        if (!this.shouldSaveTrack(enrichedTrack as TrackDTO, lastSavedTrack)) {
+          continue;
+        }
+
         validTracks.push(enrichedTrack as TrackDTO);
+        lastSavedTrack = enrichedTrack as TrackDTO;
 
         // Escrever em batches
         if (validTracks.length >= this.BATCH_SIZE) {
@@ -188,6 +194,68 @@ private normalizeAccStatus(accStatus: string | undefined | null): string {
   if (normalized.includes('ON')) return 'ON';
   if (normalized.includes('OFF')) return 'OFF';
   return 'OFF';
+}
+
+private shouldSaveTrack(currentTrack: TrackDTO, lastSavedTrack: TrackDTO | null): boolean {
+  if (!lastSavedTrack) {
+    return true;
+  }
+
+  const moved = this.distanceMeters(currentTrack, lastSavedTrack) > 30;
+  const accChanged =
+    this.normalizeAccStatus(currentTrack.accStatus) !==
+    this.normalizeAccStatus(lastSavedTrack.accStatus);
+  const currentTimestamp = this.getTimestamp(currentTrack.updateTime);
+  const lastTimestamp = this.getTimestamp(lastSavedTrack.updateTime);
+  const timeGap =
+    Number.isFinite(currentTimestamp) &&
+    Number.isFinite(lastTimestamp) &&
+    currentTimestamp - lastTimestamp > 300000;
+
+  return moved || accChanged || timeGap;
+}
+
+private getTimestamp(updateTime: string | undefined): number {
+  if (!updateTime) {
+    return Number.NaN;
+  }
+
+  return new Date(updateTime).getTime();
+}
+
+private distanceMeters(a: TrackDTO, b: TrackDTO): number {
+  const lat1 = a.latitude;
+  const lon1 = a.longitude;
+  const lat2 = b.latitude;
+  const lon2 = b.longitude;
+
+  if (
+    lat1 === undefined ||
+    lon1 === undefined ||
+    lat2 === undefined ||
+    lon2 === undefined
+  ) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const earthRadius = 6371000;
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const originLat = toRadians(lat1);
+  const destinationLat = toRadians(lat2);
+
+  const haversine =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(originLat) *
+      Math.cos(destinationLat) *
+      Math.sin(dLon / 2) ** 2;
+
+  return (
+    2 *
+    earthRadius *
+    Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine))
+  );
 }
 
 }
