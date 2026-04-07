@@ -1,98 +1,242 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# iTrackSafe Extractor Pro
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Serviço backend em NestJS para extrair dados de rastreamento da API iTrackSafe, processar os registros e exportar arquivos CSV organizados por dispositivo e por dia.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Visão Geral
 
-## Description
+O projeto foi construído para automatizar a coleta de histórico de dispositivos do iTrackSafe. O fluxo principal é:
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+1. Autenticar na API iTrackSafe.
+2. Buscar os dispositivos configurados ou, se não houver lista definida, consultar todos os dispositivos do usuário.
+3. Consultar o histórico diário de cada dispositivo.
+4. Deduplicar e filtrar registros relevantes.
+5. Exportar os dados em CSV na pasta `exports/`.
 
-## Project setup
+Hoje o serviço também expõe endpoints simples de saúde:
 
-```bash
-$ npm install
+- `GET /`
+- `GET /health`
+
+## Principais Funcionalidades
+
+- Extração automática agendada com `@nestjs/schedule`
+- Processamento concorrente de múltiplos dispositivos com limite de paralelismo
+- Geração de arquivos CSV por dispositivo e por data
+- Deduplicação de registros por coordenada e timestamp
+- Filtro de mudança relevante por distância, estado ACC ou intervalo de tempo
+- Logging em console e arquivo com rotação diária
+
+## Estrutura de Saída
+
+Os arquivos exportados são gravados no diretório `exports/` com a estrutura:
+
+```text
+exports/
+  device_<DEVICE_ID>/
+    2026-04-06.csv
+    2026-04-07.csv
 ```
 
-## Compile and run the project
+Cada CSV contém colunas como:
 
-```bash
-# development
-$ npm run start
+- `updateTime`
+- `speed_kmh`
+- `totalMileage_km`
+- `travelTime`
+- `accStatus`
+- `address`
+- `alarm`
+- `status`
+- `locType`
+- `longitude`
+- `latitude`
+- `direction`
+- `startTime`
+- `endTime`
 
-# watch mode
-$ npm run start:dev
+## Arquitetura
 
-# production mode
-$ npm run start:prod
+Os módulos principais estão organizados assim:
+
+- `src/itracksafe`
+  Integração com a API iTrackSafe e processamento dos registros.
+- `src/export`
+  Geração dos arquivos CSV e estatísticas de exportação.
+- `src/scheduler`
+  Disparo automático da extração diária e execução histórica.
+- `src/helper`
+  Utilitários de direção e configuração de logs.
+- `src/common`
+  DTOs e interfaces compartilhadas.
+
+Fluxo resumido:
+
+```text
+SchedulerService
+  -> ItracksafeProcessor
+    -> ItracksafeService
+      -> API iTrackSafe
+    -> ExportService
+      -> arquivos CSV em exports/
 ```
 
-## Run tests
+## Requisitos
 
-```bash
-# unit tests
-$ npm run test
+- Node.js 20+
+- npm
+- Credenciais válidas da API iTrackSafe
 
-# e2e tests
-$ npm run test:e2e
+## Configuração
 
-# test coverage
-$ npm run test:cov
+Crie um arquivo `.env` na raiz do projeto com as variáveis abaixo:
+
+```env
+PORT=3000
+LOG_LEVEL=info
+
+ITRACKSAFE_URL_BASE=https://www.itracksafe.com/webapi
+ITRACKSAFE_USER=seu_usuario
+ITRACKSAFE_PASS=sua_senha
+
+# Opcional: lista separada por vírgula
+# Se vazio, o sistema tenta buscar todos os dispositivos do usuário
+DEVICE_IDS=
 ```
 
-## Deployment
+### Variáveis de Ambiente
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+- `PORT`
+  Porta HTTP da aplicação.
+- `LOG_LEVEL`
+  Nível de log do Winston. Ex.: `info`, `debug`, `warn`, `error`.
+- `ITRACKSAFE_URL_BASE`
+  URL base da API web do iTrackSafe.
+- `ITRACKSAFE_USER`
+  Usuário utilizado no login da API.
+- `ITRACKSAFE_PASS`
+  Senha utilizada no login da API.
+- `DEVICE_IDS`
+  Lista opcional de dispositivos separados por vírgula. Se não houver IDs válidos, a aplicação tenta descobrir os dispositivos via API.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Instalação
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm install
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Execução
 
-## Resources
+### Desenvolvimento
 
-Check out a few resources that may come in handy when working with NestJS:
+```bash
+npm run start:dev
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+### Produção
 
-## Support
+```bash
+npm run build
+npm run start:prod
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### Scripts disponíveis
 
-## Stay in touch
+```bash
+npm run build
+npm run format
+npm run lint
+npm run test
+npm run test:watch
+npm run test:cov
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## Funcionamento da Extração
 
-## License
+### Extração diária
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+O `SchedulerService` agenda uma execução diária às 1:00 e também dispara a rotina ao subir a aplicação.
+
+Na rotina diária:
+
+1. Define a janela entre o dia anterior e o início do dia atual.
+2. Processa os dispositivos configurados em `DEVICE_IDS`.
+3. Se não houver dispositivos configurados, tenta consultar a lista de dispositivos via API.
+4. Exporta os resultados em CSV.
+
+### Processamento dos registros
+
+Durante a extração, o sistema:
+
+- monta a janela diária no formato `YYYY-MM-DD 00:00:00` até `YYYY-MM-DD 23:59:59`
+- busca os tracks do dispositivo
+- elimina duplicados com base em latitude, longitude e `updateTime`
+- mantém registros quando há movimento relevante, mudança de ACC ou intervalo de tempo significativo
+- grava os dados em lotes
+
+## Logs
+
+Os logs são gravados em:
+
+- console
+- `logs/application-%DATE%.log`
+
+O projeto usa rotação diária com compressão e retenção configurada.
+
+## Endpoints
+
+### `GET /`
+
+Retorna uma mensagem simples indicando que o serviço está online.
+
+### `GET /health`
+
+Retorna um JSON com status e timestamp atual.
+
+Exemplo:
+
+```json
+{
+  "status": "Ok",
+  "timestamp": "2026-04-07T10:00:00.000Z"
+}
+```
+
+## Testes
+
+O projeto possui estrutura de testes configurada com Jest, mas hoje a cobertura automatizada ainda é pequena.
+
+Para executar:
+
+```bash
+npm run test
+```
+
+## Observações Importantes
+
+- O projeto depende de acesso válido à API iTrackSafe.
+- As credenciais não devem ser versionadas no repositório.
+- A pasta `exports/` pode crescer rapidamente dependendo do volume de dispositivos e da frequência de coleta.
+- Existe um módulo `database`, mas atualmente a persistência principal do produto está baseada em arquivos CSV.
+
+## Próximos Passos Recomendados
+
+- Documentar o formato esperado dos registros da API
+- Adicionar testes para processamento e exportação
+- Criar endpoints administrativos para extração histórica manual
+- Melhorar a validação de configuração ao iniciar a aplicação
+- Padronizar encoding dos arquivos para evitar problemas de acentuação
+
+## Stack
+
+- NestJS
+- TypeScript
+- Axios
+- Winston
+- csv-writer
+- class-validator
+- class-transformer
+- p-limit
+
+## Licença
+
+MIT
