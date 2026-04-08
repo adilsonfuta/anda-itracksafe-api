@@ -117,6 +117,22 @@ DEVICE_IDS=
   Senha utilizada no login da API.
 - `DEVICE_IDS`
   Lista opcional de dispositivos separados por vírgula. Se não houver IDs válidos, a aplicação tenta descobrir os dispositivos via API.
+- `ITRACKSAFE_FILTER_RELEVANT_TRACKS`
+  Quando `true`, aplica o filtro de relevância antes de gravar no CSV. Quando `false`, grava todos os registros únicos retornados pela API.
+- `ITRACKSAFE_CONCURRENCY_LIMIT`
+  Quantos dispositivos podem ser processados em paralelo.
+- `ITRACKSAFE_MIN_MOVEMENT_DISTANCE_METERS`
+  Distância mínima para considerar um ponto novo quando o filtro de relevância estiver ativo.
+- `ITRACKSAFE_MOVING_MAX_INTERVAL_MINUTES`
+  Intervalo máximo entre pontos em movimento antes de forçar gravação quando o filtro estiver ativo.
+- `ITRACKSAFE_STATIONARY_MAX_INTERVAL_MINUTES`
+  Intervalo máximo entre pontos parados antes de forçar gravação quando o filtro estiver ativo.
+- `ITRACKSAFE_STATIONARY_RADIUS_METERS`
+  Raio usado para considerar permanência no mesmo local quando o filtro estiver ativo.
+- `ITRACKSAFE_MOVING_SPEED_THRESHOLD_KMH`
+  Velocidade mínima para tratar o registro como movimento quando o filtro estiver ativo.
+- `ITRACKSAFE_DIRECTION_CHANGE_THRESHOLD_DEGREES`
+  Mudança mínima de direção para salvar um ponto adicional quando o filtro estiver ativo.
 
 ## Instalação
 
