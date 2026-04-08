@@ -110,14 +110,11 @@ async getTrackHistory(deviceId: string, begin: string, end: string): Promise<Tra
   const records = data.records ?? [];
   
   if (records.length === 0) {
-    this.Logger.debug(`Nenhum registro encontrado para device ${deviceId}`);
+    console.log(`[ItracksafeService] Nenhum registro encontrado para device ${deviceId}`);
     return [];
   }
 
-  // Log do primeiro registro para debug
-  if (records.length > 0) {
-    this.Logger.debug(`Primeiro registro (${deviceId}): ${JSON.stringify(records[0])}`);
-  }
+ // console.log(`[ItracksafeService] Primeiro registro (${deviceId}):`, records[0]);
 
   return records.map((r: any) => ({
     // Usar updatetime como timestamp do registro
