@@ -16,54 +16,18 @@ export class ExportService {
     }
 
     getFilePath(deviceId: string, date: Date): string {
-        const deviceFolder = path.join(this.baseExportPath, `device_${deviceId}`);
-        if (!fs.existsSync(deviceFolder)) {
-            fs.mkdirSync(deviceFolder, { recursive: true })
+        const extractionDateFolder = path.join(
+            this.baseExportPath,
+            date.toISOString().split('T')[0],
+        );
+
+        if (!fs.existsSync(extractionDateFolder)) {
+            fs.mkdirSync(extractionDateFolder, { recursive: true })
         }
 
-        const fileName = `${date.toISOString().split('T')[0]}.csv`;
-        return path.join(deviceFolder, fileName);
+        const fileName = `${deviceId}.csv`;
+        return path.join(extractionDateFolder, fileName);
     }
-
-    async writeBatch_old(filePath: string, dataBatch: TrackDTO[]): Promise<void> {
-
-        if (dataBatch.length === 0) return;
-
-        const fileExist = fs.existsSync(filePath);
-
-        const csvWriter = creatCsvWriter({
-            path: filePath,
-            header: [
-                { id: 'updateTime', title: 'updateTime' },
-                { id: 'speed', title: 'speed_kmh' },
-                { id: 'totalMileage', title: 'totalMileage_km' },
-                { id: 'travelTime', title: 'travelTime' },
-                { id: 'accStatus', title: 'accStatus' },
-                { id: 'address', title: 'address' },
-                { id: 'alarm', title: 'alarm' },
-                { id: 'status', title: 'status' },
-                { id: 'locType', title: 'locType' },
-                { id: 'longitude', title: 'longitude' },
-                { id: 'latitude', title: 'latitude' },
-                { id: 'direction', title: 'direction' },
-                { id: 'startTime', title: 'startTime' },
-                { id: 'endTime', title: 'endTime' },
-            ],
-            append: fileExist,
-            alwaysQuote: true,
-        });
-
-        try {
-            await csvWriter.writeRecords(dataBatch);
-            this.logger.debug(`\n Batch de ${dataBatch.length} registro em ${filePath}`);
-        } catch (error) {
-            this.logger.debug(`\n Erro ao escrever track ${error.message}`);
-            throw error;
-        }
-}
-
-
-// src/export/export.service.ts
 async writeBatch(filePath: string, dataBatch: TrackDTO[]): Promise<void> {
   if (dataBatch.length === 0) return;
 
@@ -119,24 +83,30 @@ async writeBatch(filePath: string, dataBatch: TrackDTO[]): Promise<void> {
 }
 
 async getDeviceStats(deviceId:string): Promise<{totalFiles: number, totalSize: number}>{
-    const deviceFolder = path.join(this.baseExportPath, `device_${deviceId}`);
-    
-    if (!fs.existsSync(deviceFolder)) {
+    if (!fs.existsSync(this.baseExportPath)) {
         return {totalFiles:0, totalSize: 0};
     }
 
-    const files = fs.readdirSync(deviceFolder);
+    const dateFolders = fs.readdirSync(this.baseExportPath, { withFileTypes: true });
+    const targetFileName = `${deviceId}.csv`;
+    let totalFiles = 0;
     let totalSize = 0;
 
-    for( const file of files){
-        if (file.endsWith('.csv')) {
-            const stats = fs.statSync(path.join(deviceFolder, file));
+    for (const folder of dateFolders) {
+        if (!folder.isDirectory()) {
+            continue;
+        }
+
+        const filePath = path.join(this.baseExportPath, folder.name, targetFileName);
+        if (fs.existsSync(filePath)) {
+            const stats = fs.statSync(filePath);
+            totalFiles += 1;
             totalSize +=stats.size;
         }
     }
 
     return {
-        totalFiles: files.length,
+        totalFiles,
         totalSize
     }
 }

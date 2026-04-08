@@ -3,14 +3,18 @@ import { ItracksafeService } from "./itracksafe.service";
 import { ExportService } from "src/export/export.service";
 import pLimit from 'p-limit';
 import { TrackDTO } from "src/common/dto/track.dtos";
-import  {plainToInstance} from 'class-transformer'
-import {validate } from 'class-validator'
 
 @Injectable()
 export class ItracksafeProcessor{
     private readonly logger = new Logger(ItracksafeProcessor.name);
     private readonly BATCH_SIZE = 1000;
     private readonly CONCURRENCY_LIMIT = 5;
+    private readonly MIN_MOVEMENT_DISTANCE_METERS = 120;
+    private readonly MOVING_MAX_INTERVAL_MS = 15 * 60 * 1000;
+    private readonly STATIONARY_MAX_INTERVAL_MS = 30 * 60 * 1000;
+    private readonly STATIONARY_RADIUS_METERS = 50;
+    private readonly MOVING_SPEED_THRESHOLD_KMH = 5;
+    private readonly DIRECTION_CHANGE_THRESHOLD_DEGREES = 25;
 
 constructor(
     private readonly itracksafeservice: ItracksafeService,
@@ -51,65 +55,13 @@ while (currentDate <= endDate) {
         await this.processDeviceDayExtraction(deviceId,dayStart,dayEnd);
     } catch (error) {
         this.logger.error(`\n erro no dia ${dayStart.toISOString().split('T')[0]}
-         para o dispositivo ${deviceId} : ${error.message}`);
+         para o dispositivo ${deviceId} : ${error}`);
     }
 
     currentDate.setDate(currentDate.getDate()+1);
 }
     this.logger.log(`\n Processamento concluido para dispositivo ${deviceId} `);
 }
-
-
-async processDeviceDayExtraction_old(deviceId: string, dayStart: Date, dayEnd: Date): Promise<void>{
-
-    const dateStr = dayStart.toISOString().split('T')[0];
-    const startStr = `${dateStr} 00:00:00`;
-    const endStr = `${dateStr} 23:59:59`;
-   
-    this.logger.debug(`\n Processar dispositivo ${deviceId} para data ${dateStr}`);
-
-    const filePath = this.exportService.getFilePath(deviceId, dayStart);
-    const tracks = await this.itracksafeservice.getTrackHistory(deviceId,startStr,endStr);
-
-    if (tracks.length === 0) {
-        this.logger.debug(`\n Nenhum dado para ${deviceId} em ${dateStr}`);
-        return ;
-    }
-
-    const seen = new Set<string>();
-    const validTracks: TrackDTO[] = [];
-
-    for(const track of tracks){
-       const dtoInstance = plainToInstance(TrackDTO, track);
-       const errors = await validate(dtoInstance);
-
-       if (errors.length > 0) {
-            this.logger.warn(`Registro invalido ignorado: ${errors}`);
-            continue;
-       }
-
-       const key = dtoInstance.getUniqueKey();
-       if(seen.has(key)){
-          this.logger.debug(`Registro duplicado ignorado: ${key}`);
-          continue;
-       }
-
-       seen.add(key);
-       validTracks.push(dtoInstance);
-
-       if (validTracks.length >= this.BATCH_SIZE ) {
-        await this.exportService.writeBatch(filePath,validTracks)
-        validTracks.length = 0;
-       }
-
-       if(validTracks.length > 0){
-        await this.exportService.writeBatch(filePath,validTracks);
-       }
-    
-       this.logger.debug(`\n Processados ${tracks.length} para o ${deviceId} em ${dateStr}`);
-    }
-}
-
 
 private async processDeviceDayExtraction(
   deviceId: string,
@@ -172,7 +124,7 @@ private async processDeviceDayExtraction(
           validTracks.length = 0;
         }
       } catch (error) {
-        this.logger.error(`Erro ao processar registro: ${error.message}`);
+        this.logger.error(`Erro ao processar registro: ${error}`);
       }
     }
 
@@ -183,7 +135,7 @@ private async processDeviceDayExtraction(
 
     this.logger.log(`✅ Processados ${validTracks.length} registros válidos para ${deviceId} em ${dateStr}`);
   } catch (error) {
-    this.logger.error(`Erro ao processar dia ${dateStr} para device ${deviceId}: ${error.message}`);
+    this.logger.error(`Erro ao processar dia ${dateStr} para device ${deviceId}: ${error}`);
     throw error;
   }
 }
@@ -201,18 +153,45 @@ private shouldSaveTrack(currentTrack: TrackDTO, lastSavedTrack: TrackDTO | null)
     return true;
   }
 
-  const moved = this.distanceMeters(currentTrack, lastSavedTrack) > 30;
   const accChanged =
     this.normalizeAccStatus(currentTrack.accStatus) !==
     this.normalizeAccStatus(lastSavedTrack.accStatus);
   const currentTimestamp = this.getTimestamp(currentTrack.updateTime);
   const lastTimestamp = this.getTimestamp(lastSavedTrack.updateTime);
-  const timeGap =
+  const timeGap = (
     Number.isFinite(currentTimestamp) &&
     Number.isFinite(lastTimestamp) &&
-    currentTimestamp - lastTimestamp > 300000;
+    currentTimestamp - lastTimestamp
+  ) || Number.NaN;
 
-  return moved || accChanged || timeGap;
+  if (accChanged) {
+    return true;
+  }
+
+  const distance = this.distanceMeters(currentTrack, lastSavedTrack);
+  const currentMoving = this.isMoving(currentTrack);
+  const lastMoving = this.isMoving(lastSavedTrack);
+
+  if (!currentMoving && !lastMoving) {
+    return (
+      distance > this.STATIONARY_RADIUS_METERS ||
+      (Number.isFinite(timeGap) && timeGap >= this.STATIONARY_MAX_INTERVAL_MS)
+    );
+  }
+
+  const directionChanged = this.hasSignificantDirectionChange(
+    currentTrack.direction,
+    lastSavedTrack.direction,
+  );
+  const speedBandChanged =
+    this.getSpeedBand(currentTrack.speed) !== this.getSpeedBand(lastSavedTrack.speed);
+
+  return (
+    distance >= this.MIN_MOVEMENT_DISTANCE_METERS ||
+    directionChanged ||
+    speedBandChanged ||
+    (Number.isFinite(timeGap) && timeGap >= this.MOVING_MAX_INTERVAL_MS)
+  );
 }
 
 private getTimestamp(updateTime: string | undefined): number {
@@ -256,6 +235,50 @@ private distanceMeters(a: TrackDTO, b: TrackDTO): number {
     earthRadius *
     Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine))
   );
+}
+
+private isMoving(track: TrackDTO): boolean {
+  return (track.speed ?? 0) >= this.MOVING_SPEED_THRESHOLD_KMH;
+}
+
+private getSpeedBand(speed: number | undefined): string {
+  const safeSpeed = speed ?? 0;
+
+  if (safeSpeed <= 0) return 'stopped';
+  if (safeSpeed <= 10) return 'slow';
+  if (safeSpeed <= 30) return 'urban';
+  if (safeSpeed <= 60) return 'road';
+  return 'highway';
+}
+
+private hasSignificantDirectionChange(
+  currentDirection: string | undefined,
+  previousDirection: string | undefined,
+): boolean {
+  const currentDegrees = this.extractDirectionDegrees(currentDirection);
+  const previousDegrees = this.extractDirectionDegrees(previousDirection);
+
+  if (currentDegrees === null || previousDegrees === null) {
+    return false;
+  }
+
+  const delta = Math.abs(currentDegrees - previousDegrees) % 360;
+  const shortestDelta = Math.min(delta, 360 - delta);
+  return shortestDelta >= this.DIRECTION_CHANGE_THRESHOLD_DEGREES;
+}
+
+private extractDirectionDegrees(direction: string | undefined): number | null {
+  if (!direction) {
+    return null;
+  }
+
+  const match = direction.match(/(-?\d+(?:\.\d+)?)/);
+  if (!match) {
+    return null;
+  }
+
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : null;
 }
 
 }

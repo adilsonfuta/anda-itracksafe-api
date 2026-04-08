@@ -6,7 +6,6 @@ import { IApiResponse } from 'src/common/interface/iapiresponse.interface';
 import { firstValueFrom } from 'rxjs';
 import { IDevice } from 'src/common/interface/idevice.interface';
 import { TrackDTO } from 'src/common/dto/track.dtos';
-import { ItrackRecord } from 'src/common/interface/itrackrecord.interface';
 import { DirectionHelper } from 'src/helper/direction.helper';
 
 @Injectable()
@@ -97,34 +96,6 @@ async getTracks(deviceId: string, start: string, end: string): Promise<any>{
         endtime: end,
         timezone: 8,
     });
-}
-
-async getTrackHistory_old(deviceId: string, start: string, end: string): Promise<TrackDTO[]>{
-    const data = await this.request<any>('querytracks',{
-        deviceid: deviceId,
-        starttime: start,
-        endtime: end,
-        timezone: 8,
-    });
-
-    const records = data.records ?? [];
-
-    return records.map((r: ItrackRecord) => ({
-        updateTime: new Date(r.updatetime).toISOString(),
-        speed: r.speed,
-        totalMileage: r.totaldistance || 0,
-        travelTime: r.arrivedtime,
-        accStatus: (r.status & 2) ? 'ON' : 'OFF',
-        address: r.address ?? '',
-        alarm: r.stralarmen ?? '',
-        status: r.strstatusen ?? '',
-        locType: r.gotsrc,
-        longitude: r.callon,
-        latitude: r.callat,
-        direction: DirectionHelper.getDirectionWithDegree(r.course),
-        startTime: new Date(r.starttime).toISOString(),
-        endTime: new Date(r.endtime).toISOString(),
-    }) )
 }
 
 // src/itracksafe/itracksafe.service.ts
