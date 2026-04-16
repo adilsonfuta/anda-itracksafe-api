@@ -25,7 +25,9 @@ export class SchedulerService implements OnModuleInit {
     this.logger.log(
       `Scheduler inicializado com ${this.deviceIds.length} device(s) disponivel(is)`,
     );
-    await this.HandleDailyExtraction();
+    void this.HandleDailyExtraction().catch((error) => {
+      this.logger.error(`Falha na extracao inicial: ${error}`);
+    });
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
