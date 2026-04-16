@@ -1,66 +1,90 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { DevicesService } from 'src/devices/devices.service';
 import { ItracksafeProcessor } from 'src/itracksafe/itracksafe.processor';
-import { ItracksafeService } from 'src/itracksafe/itracksafe.service';
-
 
 @Injectable()
-export class SchedulerService implements OnModuleInit{
+export class SchedulerService implements OnModuleInit {
+  private readonly logger = new Logger(SchedulerService.name);
+  private deviceIds: string[] = [];
 
-private readonly logger = new Logger(SchedulerService.name);
-private readonly deviceIds: string[];
-
-constructor(
+  constructor(
     private readonly itracksafeProcessor: ItracksafeProcessor,
-    private readonly itracksafeService: ItracksafeService,
-    private  readonly configservice: ConfigService,
-){
-    // mudar pelo metodo devices json
-    const devices = this.configservice.get('DEVICE_IDS')!;
-    this.deviceIds = devices.split(',').filter(id=> id.trim().length > 0);
-}
+    private readonly devicesService: DevicesService,
+    private readonly configservice: ConfigService,
+  ) {
 
-onModuleInit() { this.HandleDailyExtraction() }
 
-@Cron(CronExpression.EVERY_DAY_AT_1AM)
-async HandleDailyExtraction(){
+    
+  }
+
+  async onModuleInit(): Promise<void> {
+    this.logger.log('Inicializando scheduler e sincronizando devices...');
+    await this.refreshDeviceIds();
+    this.logger.log(
+      `Scheduler inicializado com ${this.deviceIds.length} device(s) disponivel(is)`,
+    );
+    await this.HandleDailyExtraction();
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_1AM)
+  async HandleDailyExtraction(): Promise<void> {
     this.logger.log('Iniciando extracao diaria agendada ...');
+    await this.refreshDeviceIds();
 
-    const  endDate = new Date();
-    endDate.setHours(0,0,0,0);
+    const endDate = new Date();
+    endDate.setHours(0, 0, 0, 0);
 
     const startDate = new Date(endDate);
-    startDate.setDate(startDate.getDate()-1);
+    startDate.setDate(startDate.getDate() - 1);
 
     if (this.deviceIds.length === 0) {
-        this.logger.warn('Nenhum deviceId configurado. Buscando dispositivos via API');
-         try{
-            
-            const username = this.configservice.get('ITRACKSAFE_USER')!;
-            const devices = await this.itracksafeService.getDevices(username);
-            const ids = devices.map(d => d.deviceid);
-
-            await this.itracksafeProcessor.processExtrationForDevices(ids, startDate, endDate);
-
-         }
-        catch (error) {
-        this.logger.warn(`Erro na extraçao automatica: ${error.message}`);
-       }
-
-    }else{
-            await this.itracksafeProcessor.processExtrationForDevices(this.deviceIds, startDate, endDate);
+      this.logger.warn('Nenhum deviceId disponivel no devices.json. Extracao ignorada.');
+      return;
     }
+
+    this.logger.log(
+      `Extraindo dados de ${this.deviceIds.length} device(s) usando src/devices/devices.json`,
+    );
+
+    await this.itracksafeProcessor.processExtrationForDevices(
+      this.deviceIds,
+      startDate,
+      endDate,
+    );
+
+    this.logger.log('Extracao diaria concluida');
+  }
+
+  async runHistoricalExtraction(
+    devicedIds: string[],
+    startDate: Date,
+    endDate: Date,
+  ): Promise<void> {
     
-    this.logger.log('Extração diária concluída');
+    this.logger.log(
+      `Iniciando extracao historica de ${startDate.toISOString()} a ${endDate.toISOString()}`,
+    );
+    await this.itracksafeProcessor.processExtrationForDevices(
+      devicedIds,
+      startDate,
+      endDate,
+    );
+    this.logger.log(
+      `Finalizando extracao historica (data final ${endDate.toISOString()})`,
+    );
+  }
 
-}
+  private async refreshDeviceIds(): Promise<void> {
+    const username = this.configservice.get<string>('ITRACKSAFE_USER');
 
-async runHistoricalExtraction(devicedIds: string [], startDate: Date, endDate: Date): Promise<void>{
-    this.logger.log(`Iniciando extracao historica de ${startDate.toISOString()} a ${endDate.toISOString()}`);
-    await this.itracksafeProcessor.processExtrationForDevices(devicedIds,startDate,endDate);
-    this.logger.log(`Finalizando extracao historica (data final ${endDate.toISOString()})`);
-}
+    if (!username) {
+      throw new Error('ITRACKSAFE_USER nao configurado');
+    }
 
-
+    this.logger.log('Validando lista de devices no arquivo local e na API...');
+    this.deviceIds = await this.devicesService.getDeviceIds(username);
+    this.logger.log(`Lista de devices carregada com ${this.deviceIds.length} item(ns)`);
+  }
 }

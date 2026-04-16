@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { LoggerConfig } from './helper/logger.config';
+import { DevicesModule } from './devices/devices.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { LoggerConfig } from './helper/logger.config';
     ScheduleModule.forRoot(),
     LoggerConfig,
     DatabaseModule,
+    DevicesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
