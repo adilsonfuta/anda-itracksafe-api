@@ -5,7 +5,9 @@
 
 /exports
 
-/src/devices/
+/src/devices/*
+!/src/devices/
+!/src/devices/*.ts
 
 /src/logs
 

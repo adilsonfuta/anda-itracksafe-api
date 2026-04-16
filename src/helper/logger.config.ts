@@ -5,6 +5,9 @@ import 'winston-daily-rotate-file';
 
 const logDir = 'logs';
 const configVar = new ConfigService();
+const logToFile = !['false', '0', 'no', 'off'].includes(
+    (configVar.get('LOG_TO_FILE') || 'true').trim().toLowerCase(),
+);
 
 const transport = new winston.transports.DailyRotateFile({
     filename: `${logDir}/application-%DATE%.log`,
@@ -28,7 +31,7 @@ export const LoggerConfig = WinstonModule.forRoot({
         winston.format.json(),
     ), 
     transports: [
-        transport,
+        ...(logToFile ? [transport] : []),
         new winston.transports.Console({
               format: winston.format.combine(
                 winston.format.colorize(),

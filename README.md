@@ -284,3 +284,157 @@ ObservaÃ§Ãµes do ambiente Docker:
 - `logs/` e `exports/` ficam persistidos via volumes locais
 - `src/devices/` tambÃ©m fica persistido para manter o cache de `devices.json`
 - para trocar a porta externa, ajuste `PORT` no `.env`
+
+## Pub/Sub Streaming
+
+Para o modo cloud com publicacao de eventos no Pub/Sub:
+
+1. Use `.env.example` como base para o `.env`
+2. Configure `TRACK_SINK=pubsub`
+3. Configure `GCP_PROJECT_ID` e `PUBSUB_TOPIC_NAME`
+4. Em ambiente cloud, prefira:
+   `SCHEDULER_ENABLED=false`
+   `RUN_EXTRACTION_ON_BOOT=false`
+   `DEVICE_CACHE_ENABLED=false`
+   `LOG_TO_FILE=false`
+
+Exemplo de variaveis relevantes:
+
+```env
+TRACK_SINK=pubsub
+GCP_PROJECT_ID=your-gcp-project-id
+PUBSUB_TOPIC_NAME=itracksafe-track-events
+SCHEDULER_ENABLED=false
+RUN_EXTRACTION_ON_BOOT=false
+DEVICE_CACHE_ENABLED=false
+LOG_TO_FILE=false
+```
+
+### Evento Pub/Sub
+
+O payload publicado para o Pub/Sub segue o schema versionado `1.0`.
+
+Arquivos relacionados:
+
+- `.env.example`
+- `schemas/pubsub-track-event.schema.json`
+- `schemas/bigquery-track-events.schema.json`
+- `src/common/interface/ipubsub-track-event.interface.ts`
+
+Campos de topo:
+
+- `schemaVersion`
+- `source`
+- `emittedAt`
+- `deviceId`
+- `dayStart`
+- `dayEnd`
+- `track`
+
+Exemplo:
+
+```json
+{
+  "schemaVersion": "1.0",
+  "source": "itracksafe",
+  "emittedAt": "2026-04-16T12:00:00.000Z",
+  "deviceId": "6038052478",
+  "dayStart": "2026-04-16T00:00:00.000Z",
+  "dayEnd": "2026-04-16T23:59:59.999Z",
+  "track": {
+    "updateTime": "2026-04-16T12:00:00.000Z",
+    "speed": 42,
+    "totalMileage": 1543.2,
+    "travelTime": "",
+    "accStatus": "ON",
+    "address": "",
+    "alarm": "",
+    "status": "ACC ON",
+    "locType": "gps",
+    "longitude": 13.2451,
+    "latitude": -8.8368,
+    "direction": "NE (45o)",
+    "startTime": "2026-04-16T11:58:00.000Z",
+    "endTime": "2026-04-16T12:00:00.000Z"
+  }
+}
+```
+
+### Validacao do payload
+
+Antes de publicar no Pub/Sub, a aplicacao valida o evento contra o schema `1.0`.
+
+Arquivos relacionados:
+
+- `src/export/pubsub-track-event.validator.ts`
+- `schemas/pubsub-track-event.schema.json`
+
+Se o payload estiver fora do contrato esperado, a publicacao falha antes de enviar mensagens invalidas ao topico.
+
+### Schema BigQuery
+
+Para o sink analitico do Dataflow, deixei um schema base em:
+
+- `schemas/bigquery-track-events.schema.json`
+
+Campos sugeridos para a tabela:
+
+- `schema_version`
+- `source`
+- `emitted_at`
+- `device_id`
+- `day_start`
+- `day_end`
+- `track_update_time`
+- `track_speed`
+- `track_total_mileage`
+- `track_travel_time`
+- `track_acc_status`
+- `track_address`
+- `track_alarm`
+- `track_status`
+- `track_loc_type`
+- `track_longitude`
+- `track_latitude`
+- `track_direction`
+- `track_start_time`
+- `track_end_time`
+
+Recomendacao para BigQuery:
+
+- particionar por `DATE(emitted_at)`
+- clusterizar por `device_id`
+
+### Consumidor de referencia
+
+Existe um consumidor de referencia em:
+
+- `src/reference/pubsub-to-analytics.consumer.ts`
+- `Dockerfile.reference-consumer`
+
+Fluxo desse consumidor:
+
+1. recebe mensagens do Pub/Sub
+2. valida o payload contra o schema `1.0`
+3. grava o evento bruto em GCS
+4. achata o evento para o formato analitico
+5. grava a linha no BigQuery
+
+Variaveis adicionais:
+
+- `PUBSUB_SUBSCRIPTION_NAME`
+- `RAW_GCS_BUCKET`
+- `BIGQUERY_DATASET`
+- `BIGQUERY_TABLE`
+
+Execucao local de referencia:
+
+```bash
+npm run reference:consumer
+```
+
+Build da imagem do consumidor:
+
+```bash
+docker build -f Dockerfile.reference-consumer -t itracksafe-reference-consumer .
+```
