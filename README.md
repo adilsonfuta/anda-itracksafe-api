@@ -256,3 +256,31 @@ npm run test
 ## Licença
 
 MIT
+
+## Docker
+
+Build e subida com Docker Compose:
+
+```bash
+docker compose up --build -d
+```
+
+Logs da aplicaÃ§Ã£o:
+
+```bash
+docker compose logs -f api
+```
+
+Parar o serviÃ§o:
+
+```bash
+docker compose down
+```
+
+ObservaÃ§Ãµes do ambiente Docker:
+
+- o arquivo `.env` da raiz Ã© carregado via `env_file`
+- a aplicaÃ§Ã£o roda na porta interna `3000`
+- `logs/` e `exports/` ficam persistidos via volumes locais
+- `src/devices/` tambÃ©m fica persistido para manter o cache de `devices.json`
+- para trocar a porta externa, ajuste `PORT` no `.env`
