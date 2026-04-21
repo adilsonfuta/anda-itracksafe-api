@@ -1,0 +1,22 @@
+[
+  { "name": "schema_version", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "source", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "emitted_at", "type": "TIMESTAMP", "mode": "REQUIRED" },
+  { "name": "device_id", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "day_start", "type": "TIMESTAMP", "mode": "REQUIRED" },
+  { "name": "day_end", "type": "TIMESTAMP", "mode": "REQUIRED" },
+  { "name": "track_update_time", "type": "TIMESTAMP", "mode": "NULLABLE" },
+  { "name": "track_speed", "type": "FLOAT", "mode": "NULLABLE" },
+  { "name": "track_total_mileage", "type": "FLOAT", "mode": "NULLABLE" },
+  { "name": "track_travel_time", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_acc_status", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_address", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_alarm", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_status", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_loc_type", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_longitude", "type": "FLOAT", "mode": "NULLABLE" },
+  { "name": "track_latitude", "type": "FLOAT", "mode": "NULLABLE" },
+  { "name": "track_direction", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "track_start_time", "type": "TIMESTAMP", "mode": "NULLABLE" },
+  { "name": "track_end_time", "type": "TIMESTAMP", "mode": "NULLABLE" }
+]

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://andatechnology.github.io/anda-itracksafe-api/schemas/pubsub-track-event.schema.json",
+  "title": "PubSubTrackEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "source",
+    "emittedAt",
+    "deviceId",
+    "dayStart",
+    "dayEnd",
+    "track"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "source": {
+      "type": "string",
+      "const": "itracksafe"
+    },
+    "emittedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "deviceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dayStart": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "dayEnd": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "updateTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "totalMileage": {
+          "type": "number"
+        },
+        "travelTime": {
+          "type": "string"
+        },
+        "accStatus": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "alarm": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "locType": {
+          "type": "string"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "direction": {
+          "type": "string"
+        },
+        "startTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endTime": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}
