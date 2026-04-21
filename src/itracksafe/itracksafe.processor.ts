@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import pLimit from 'p-limit';
 import { TrackDTO } from 'src/common/dto/track.dtos';
-import { ExportService } from 'src/export/export.service';
+import { TRACK_SINK } from 'src/export/track-sink.interface';
+import type { TrackSink } from 'src/export/track-sink.interface';
 import { ItracksafeService } from './itracksafe.service';
 
 @Injectable()
@@ -20,7 +21,7 @@ export class ItracksafeProcessor {
 
   constructor(
     private readonly itracksafeservice: ItracksafeService,
-    private readonly exportService: ExportService,
+    @Inject(TRACK_SINK) private readonly trackSink: TrackSink,
     private readonly configService: ConfigService,
   ) {
     this.CONCURRENCY_LIMIT = this.getNumberConfig(
@@ -126,7 +127,6 @@ export class ItracksafeProcessor {
     const dateStr = dayStart.toISOString().split('T')[0];
     const startStr = `${dateStr} 00:00:00`;
     const endStr = `${dateStr} 23:59:59`;
-    const filePath = this.exportService.getFilePath(deviceId, dayStart);
 
     try {
       const tracks = await this.itracksafeservice.getTrackHistory(
@@ -181,7 +181,10 @@ export class ItracksafeProcessor {
           lastSavedTrack = enrichedTrack;
 
           if (recordsToPersist.length >= this.BATCH_SIZE) {
-            await this.exportService.writeBatch(filePath, recordsToPersist);
+            await this.trackSink.writeBatch(
+              { deviceId, dayStart, dayEnd },
+              recordsToPersist,
+            );
             persistedCount += recordsToPersist.length;
             recordsToPersist.length = 0;
           }
@@ -191,7 +194,7 @@ export class ItracksafeProcessor {
       }
 
       if (recordsToPersist.length > 0) {
-        await this.exportService.writeBatch(filePath, recordsToPersist);
+        await this.trackSink.writeBatch({ deviceId, dayStart, dayEnd }, recordsToPersist);
         persistedCount += recordsToPersist.length;
       }
 
@@ -202,7 +205,7 @@ export class ItracksafeProcessor {
       this.logger.log(
         `Resumo ${deviceId} ${dateStr}: bruto=${tracks.length}, salvos=${persistedCount}, duplicados=${duplicateCount}, filtrados=${filteredCount}, reducao=${reductionRate}%`,
       );
-      this.logger.log(`CSV atualizado em ${filePath}`);
+      this.logger.log(`Sink atualizado para ${deviceId} em ${dateStr}`);
     } catch (error) {
       this.logger.error(`Erro ao processar dia ${dateStr} para device ${deviceId}: ${error}`);
       throw error;

@@ -20,18 +20,29 @@ export class SchedulerService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    if (!this.isSchedulerEnabled()) {
+      this.logger.log('Scheduler desativado por configuracao');
+      return;
+    }
+
     this.logger.log('Inicializando scheduler e sincronizando devices...');
     await this.refreshDeviceIds();
     this.logger.log(
       `Scheduler inicializado com ${this.deviceIds.length} device(s) disponivel(is)`,
     );
-    void this.HandleDailyExtraction().catch((error) => {
-      this.logger.error(`Falha na extracao inicial: ${error}`);
-    });
+    if (this.shouldRunOnBootstrap()) {
+      void this.HandleDailyExtraction().catch((error) => {
+        this.logger.error(`Falha na extracao inicial: ${error}`);
+      });
+    }
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
   async HandleDailyExtraction(): Promise<void> {
+    if (!this.isSchedulerEnabled()) {
+      return;
+    }
+
     this.logger.log('Iniciando extracao diaria agendada ...');
     await this.refreshDeviceIds();
 
@@ -88,5 +99,15 @@ export class SchedulerService implements OnModuleInit {
     this.logger.log('Validando lista de devices no arquivo local e na API...');
     this.deviceIds = await this.devicesService.getDeviceIds(username);
     this.logger.log(`Lista de devices carregada com ${this.deviceIds.length} item(ns)`);
+  }
+
+  private isSchedulerEnabled(): boolean {
+    const rawValue = this.configservice.get<string>('SCHEDULER_ENABLED', 'true');
+    return !['false', '0', 'no', 'off'].includes(rawValue.trim().toLowerCase());
+  }
+
+  private shouldRunOnBootstrap(): boolean {
+    const rawValue = this.configservice.get<string>('RUN_EXTRACTION_ON_BOOT', 'true');
+    return !['false', '0', 'no', 'off'].includes(rawValue.trim().toLowerCase());
   }
 }
